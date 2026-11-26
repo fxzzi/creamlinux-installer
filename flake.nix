@@ -6,22 +6,22 @@
     systems.url = "github:nix-systems/default-linux";
   };
 
-  outputs = {
-    self,
-    nixpkgs,
-    systems,
-  }: let
-    inherit (nixpkgs) lib;
-    supportedSystems = import systems;
-    eachSystem = lib.genAttrs supportedSystems;
-    pkgsFor = eachSystem (system:
-      import nixpkgs {
-        inherit system;
+  outputs =
+    {
+      self,
+      nixpkgs,
+      systems,
+    }:
+    let
+      inherit (nixpkgs) lib;
+      supportedSystems = import systems;
+      eachSystem = lib.genAttrs supportedSystems;
+      pkgsFor = eachSystem (system: nixpkgs.legacyPackages.${system});
+    in
+    {
+      packages = eachSystem (system: {
+        creamlinux = pkgsFor.${system}.callPackage ./default.nix { };
+        default = self.packages.${system}.creamlinux;
       });
-  in {
-    packages = eachSystem (system: {
-      creamlinux = pkgsFor.${system}.callPackage ./default.nix {};
-      default = self.packages.${system}.creamlinux;
-    });
-  };
+    };
 }
