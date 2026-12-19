@@ -1,8 +1,7 @@
 name: release
 
 # Pushing a tag like v2.0.0 builds the Linux binary and publishes it with its checksum. The app's
-# self-update looks for exactly these two assets. Then package-bin.nix is pointed at the new binary,
-# and the nix job checks the source package still builds.
+# self-update looks for exactly these two assets. The nix job checks the flake package still builds.
 on:
   push:
     tags: ["v*"]
@@ -22,7 +21,7 @@ jobs:
       - name: Read the piece revs
         id: piece
         run: |
-          echo "native=$(cat creamlinux/packaging/piece-native.rev)" >> "$GITHUB_OUTPUT"
+          echo "native=$(jq -r '.nodes."piece-native".locked.rev' creamlinux/flake.lock)" >> "$GITHUB_OUTPUT"
           echo "icons=$(cat creamlinux/packaging/piece-icons.rev)" >> "$GITHUB_OUTPUT"
 
       # The app uses piece-native by path from ../placeholder/piece-native.
@@ -99,42 +98,10 @@ jobs:
             creamlinux/${{ env.ASSET }}
             creamlinux/${{ env.ASSET }}.sha256
 
-  package-bin:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # A pre-release only checks the package, so its own commit is enough.
-          ref: ${{ contains(github.ref_name, '-') && github.sha || github.event.repository.default_branch }}
-
-      - name: Point package-bin.nix at this release
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          hex=$(curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/creamlinux-x86_64-linux.sha256" | cut -d' ' -f1)
-          hash="sha256-$(printf '%s' "$hex" | xxd -r -p | base64)"
-          sed -i "s|version = \"[^\"]*\";|version = \"${version}\";|" package-bin.nix
-          sed -i "s|hash = [^;]*;|hash = \"${hash}\";|" package-bin.nix
-          grep -E 'version =|hash =' package-bin.nix
-
-      - uses: DeterminateSystems/nix-installer-action@main
-      - name: Build the bin package against this release
-        run: nix-build bin.nix --no-out-link
-
-      # Pre-releases are built from a branch, main only follows real releases.
-      - name: Commit
-        if: ${{ !contains(github.ref_name, '-') }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-bin.nix
-          git diff --cached --quiet || git commit -m "chore: update package-bin.nix for ${GITHUB_REF_NAME}"
-          git push
-
   nix:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@main
-      - name: Build the package with the free icons
-        run: nix-build --no-out-link
+      - name: Build the package with the free icons, and run the checks
+        run: nix flake check -L

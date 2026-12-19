@@ -27,40 +27,29 @@ On first launch, CreamLinux adds itself to your application launcher. It checks 
 <details>
 <summary>NixOS</summary>
 
-Add the package to your NixOS configuration. Both examples build from source with the free icon set.
+The repository is a flake. Its package builds from source with the free icon set.
 
-Without flakes, `builtins.fetchGit` fetches the repository without a hash:
+Try it without installing:
 
-```nix
-{ pkgs, ... }:
-let
-  src = builtins.fetchGit {
-    url = "https://github.com/Novattz/creamlinux-installer";
-    ref = "main";
-    # rev = "...";  # Pin a commit for reproducible builds.
-  };
-in
-{
-  environment.systemPackages = [ (import src { inherit pkgs; }) ];
-}
+```sh
+nix run github:Novattz/creamlinux-installer
 ```
 
-With flakes, add the repository as an input. `flake.lock` keeps track of the revision for you:
+To install it, add the repository as an input:
 
 ```nix
 # flake.nix
-inputs.creamlinux = {
-  url = "github:Novattz/creamlinux-installer";
-  flake = false;
-};
+inputs.creamlinux.url = "github:Novattz/creamlinux-installer";
 
 # configuration.nix, with inputs passed through specialArgs
-environment.systemPackages = [ (import inputs.creamlinux { inherit pkgs; }) ];
+environment.systemPackages = [ inputs.creamlinux.packages.${pkgs.stdenv.hostPlatform.system}.creamlinux ];
 ```
 
-To use the prebuilt release with the full icon set, import `bin.nix` instead: `import (src + "/bin.nix") { inherit pkgs; }`, or `import "${inputs.creamlinux}/bin.nix" { inherit pkgs; }` with flakes.
+To build it against your own nixpkgs, add `inputs.creamlinux.inputs.nixpkgs.follows = "nixpkgs";`.
 
-CreamLinux doesn't update itself when installed through Nix. Update the input (`nix flake update creamlinux`) or the pinned revision instead.
+CreamLinux doesn't update itself when installed through Nix. Update the input instead: `nix flake update creamlinux`.
+
+For development, `nix develop` gives a shell with the pinned Rust toolchain and the system libraries. It still expects piece-native at `../placeholder/piece-native`, as below.
 
 </details>
 
@@ -76,7 +65,7 @@ mkdir creamlinux-build && cd creamlinux-build
 git clone https://github.com/Novattz/creamlinux-installer.git
 git clone https://github.com/smol-org/piece-native.git placeholder/piece-native
 cd creamlinux-installer
-git -C ../placeholder/piece-native checkout --detach "$(cat packaging/piece-native.rev)"
+git -C ../placeholder/piece-native checkout --detach "$(jq -r '.nodes."piece-native".locked.rev' flake.lock)"
 sed -i '/^piece-native = /s/, features = \["pro-icons"\]//' Cargo.toml
 cargo build --release --locked
 ```
